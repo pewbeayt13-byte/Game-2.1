@@ -1,0 +1,65 @@
+{
+  "name": "Build Divine Arena Clash APK",
+  "on": {
+    "push": {
+      "branches": ["main", "master"]
+    },
+    "workflow_dispatch": {}
+  },
+  "jobs": {
+    "build-android-apk": {
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "name": "Checkout game repository",
+          "uses": "actions/checkout@v4"
+        },
+        {
+          "name": "Setup Node.js",
+          "uses": "actions/setup-node@v4",
+          "with": {
+            "node-version": "20"
+          }
+        },
+        {
+          "name": "Setup Java 21",
+          "uses": "actions/setup-java@v4",
+          "with": {
+            "distribution": "temurin",
+            "java-version": "21"
+          }
+        },
+        {
+          "name": "Prepare web game directory",
+          "run": "python3 -c 'import os, shutil, zipfile; os.makedirs(\"www\", exist_ok=True); [zipfile.ZipFile(os.path.join(r, f)).extractall(\"extracted\") for r, ds, fs in os.walk(\".\") for f in fs if f.lower().endswith(\".zip\") and \"www\" not in r and \"android\" not in r]; g = next(r for r, ds, fs in os.walk(\".\") if \"index.html\" in fs and \"www\" not in r and \"android\" not in r); shutil.copy2(os.path.join(g, \"index.html\"), \"www/index.html\"); [shutil.copytree(os.path.join(g, s), os.path.join(\"www\", s), dirs_exist_ok=True) for s in (\"dist\", \"assets\") if os.path.isdir(os.path.join(g, s))]; print(\"Prepared from\", g)'"
+        },
+        {
+          "name": "Initialize Capacitor Android project",
+          "run": "if [ ! -f package.json ]; then npm init -y; fi && npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 && node -e 'require(\"fs\").writeFileSync(\"capacitor.config.json\", JSON.stringify({appId:\"com.divinearena.clash\",appName:\"Divine Arena Clash\",webDir:\"www\",android:{allowMixedContent:true,backgroundColor:\"#000000\"}}, null, 2))' && npx cap add android && npx cap sync android"
+        },
+        {
+          "name": "Configure fullscreen landscape mode",
+          "run": "python3 -c 'import pathlib; q = chr(34); p = pathlib.Path(\"android/app/src/main/AndroidManifest.xml\"); x = p.read_text(); x = x.replace(\"<application\", f\"<application android:hardwareAccelerated={q}true{q}\", 1); x = x.replace(f\"android:name={q}.MainActivity{q}\", f\"android:name={q}.MainActivity{q} android:screenOrientation={q}sensorLandscape{q}\", 1); p.write_text(x); m = pathlib.Path(\"android/app/src/main/java/com/divinearena/clash/MainActivity.java\"); m.parent.mkdir(parents=True, exist_ok=True); m.write_text(\"package com.divinearena.clash; import android.os.Bundle; import android.view.WindowManager; import androidx.core.view.WindowCompat; import androidx.core.view.WindowInsetsCompat; import androidx.core.view.WindowInsetsControllerCompat; import com.getcapacitor.BridgeActivity; public class MainActivity extends BridgeActivity { @Override protected void onCreate(Bundle s) { super.onCreate(s); getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); hideBars(); } @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) hideBars(); } private void hideBars() { WindowCompat.setDecorFitsSystemWindows(getWindow(), false); WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()); if (c != null) { c.hide(WindowInsetsCompat.Type.systemBars()); c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE); } } }\")'"
+        },
+        {
+          "name": "Build Android APK",
+          "working-directory": "android",
+          "run": "chmod +x gradlew && ./gradlew assembleDebug"
+        },
+        {
+          "name": "Prepare APK artifact",
+          "run": "mkdir -p release && cp android/app/build/outputs/apk/debug/app-debug.apk release/DivineArenaClash.apk"
+        },
+        {
+          "name": "Upload DivineArenaClash.apk",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "DivineArenaClash-APK",
+            "path": "release/DivineArenaClash.apk",
+            "retention-days": 30
+          }
+        }
+      ]
+    }
+  }
+}
